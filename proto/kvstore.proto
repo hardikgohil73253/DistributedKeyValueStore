@@ -1,0 +1,112 @@
+syntax = "proto3";
+
+package kvstore;
+
+option go_package = "distributed-kv-store/proto";
+
+// Key-Value Store Service
+service KeyValueStore {
+  // Basic CRUD operations
+  rpc Get(GetRequest) returns (GetResponse);
+  rpc Set(SetRequest) returns (SetResponse);
+  rpc Delete(DeleteRequest) returns (DeleteResponse);
+  rpc ListKeys(ListKeysRequest) returns (ListKeysResponse);
+  
+  // Distributed operations
+  rpc JoinCluster(JoinClusterRequest) returns (JoinClusterResponse);
+  rpc LeaveCluster(LeaveClusterRequest) returns (LeaveClusterResponse);
+  rpc GetClusterInfo(GetClusterInfoRequest) returns (GetClusterInfoResponse);
+  
+  // Health check
+  rpc HealthCheck(HealthCheckRequest) returns (HealthCheckResponse);
+}
+
+// Request/Response messages for basic operations
+message GetRequest {
+  string key = 1;
+}
+
+message GetResponse {
+  bool found = 1;
+  string value = 2;
+  int64 timestamp = 3;
+  string error = 4;
+}
+
+message SetRequest {
+  string key = 1;
+  string value = 2;
+  int64 ttl = 3; // Time to live in seconds, 0 means no expiration
+}
+
+message SetResponse {
+  bool success = 1;
+  string error = 2;
+}
+
+message DeleteRequest {
+  string key = 1;
+}
+
+message DeleteResponse {
+  bool success = 1;
+  bool existed = 2;
+  string error = 3;
+}
+
+message ListKeysRequest {
+  string prefix = 1; // Optional prefix filter
+  int32 limit = 2;   // Maximum number of keys to return
+}
+
+message ListKeysResponse {
+  repeated string keys = 1;
+  string error = 2;
+}
+
+// Request/Response messages for cluster operations
+message JoinClusterRequest {
+  string node_id = 1;
+  string address = 2;
+}
+
+message JoinClusterResponse {
+  bool success = 1;
+  string error = 2;
+}
+
+message LeaveClusterRequest {
+  string node_id = 1;
+}
+
+message LeaveClusterResponse {
+  bool success = 1;
+  string error = 2;
+}
+
+message GetClusterInfoRequest {
+  // Empty request
+}
+
+message ClusterNode {
+  string node_id = 1;
+  string address = 2;
+  bool is_leader = 3;
+  bool is_healthy = 4;
+}
+
+message GetClusterInfoResponse {
+  repeated ClusterNode nodes = 1;
+  string leader_id = 2;
+  string error = 3;
+}
+
+// Health check
+message HealthCheckRequest {
+  // Empty request
+}
+
+message HealthCheckResponse {
+  bool healthy = 1;
+  string status = 2;
+}
