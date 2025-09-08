@@ -1,11 +1,18 @@
 package main
 
 import (
+	"context"
 	"flag"
 	"fmt"
 	"log"
 	"os"
 	"strings"
+	"time"
+
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
+
+	pb "distributed-kv-store/proto"
 )
 
 func main() {
@@ -34,7 +41,11 @@ func main() {
 	}
 
 	// Create client
-	client := NewClient(*serverAddr)
+	client, err := NewClient(*serverAddr)
+	if err != nil {
+		log.Fatalf("Failed to create client: %v", err)
+	}
+	defer client.Close()
 
 	switch strings.ToLower(*command) {
 	case "get":
@@ -97,36 +108,102 @@ func main() {
 // Client represents a simple client for the key-value store
 type Client struct {
 	serverAddr string
+	conn      *grpc.ClientConn
+	rpc       pb.KeyValueStoreClient
 }
 
 // NewClient creates a new client
-func NewClient(serverAddr string) *Client {
+func NewClient(serverAddr string) (*Client, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	conn, err := grpc.DialContext(
+		ctx,
+		serverAddr,
+		grpc.WithTransportCredentials(insecure.NewCredentials()),
+		grpc.WithBlock(),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("failed to connect to %s: %w", serverAddr, err)
+	}
+
 	return &Client{
 		serverAddr: serverAddr,
+		conn:       conn,
+		rpc:        pb.NewKeyValueStoreClient(conn),
+	}, nil
+}
+
+// Close closes the gRPC connection
+func (c *Client) Close() error {
+	if c.conn != nil {
+		return c.conn.Close()
 	}
+	return nil
 }
 
 // Get retrieves a value by key
 func (c *Client) Get(key string) (string, bool, int64, error) {
-	// In a real implementation, this would make a gRPC call
-	// For now, return a mock response
-	return "", false, 0, fmt.Errorf("gRPC client not implemented yet")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	resp, err := c.rpc.Get(ctx, &pb.GetRequest{Key: key})
+	if err != nil {
+		return "", false, 0, err
+	}
+	if resp.GetError() != "" {
+		return "", false, 0, fmt.Errorf(resp.GetError())
+	}
+	return resp.GetValue(), resp.GetFound(), resp.GetTimestamp(), nil
 }
 
 // Set stores a key-value pair
 func (c *Client) Set(key, value string, ttl int64) error {
-	// In a real implementation, this would make a gRPC call
-	return fmt.Errorf("gRPC client not implemented yet")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	resp, err := c.rpc.Set(ctx, &pb.SetRequest{Key: key, Value: value, Ttl: ttl})
+	if err != nil {
+		return err
+	}
+	if resp.GetError() != "" {
+		return fmt.Errorf(resp.GetError())
+	}
+	if !resp.GetSuccess() {
+		return fmt.Errorf("set operation failed")
+	}
+	return nil
 }
 
 // Delete removes a key-value pair
 func (c *Client) Delete(key string) (bool, error) {
-	// In a real implementation, this would make a gRPC call
-	return false, fmt.Errorf("gRPC client not implemented yet")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	resp, err := c.rpc.Delete(ctx, &pb.DeleteRequest{Key: key})
+	if err != nil {
+		return false, err
+	}
+	if resp.GetError() != "" {
+		return false, fmt.Errorf(resp.GetError())
+	}
+	if !resp.GetSuccess() {
+		return false, nil
+	}
+	return resp.GetExisted(), nil
 }
 
 // ListKeys returns all keys with optional prefix filter
 func (c *Client) ListKeys(prefix string, limit int) ([]string, error) {
-	// In a real implementation, this would make a gRPC call
-	return nil, fmt.Errorf("gRPC client not implemented yet")
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	resp, err := c.rpc.ListKeys(ctx, &pb.ListKeysRequest{Prefix: prefix, Limit: int32(limit)})
+	if err != nil {
+		return nil, err
+	}
+	if resp.GetError() != "" {
+		return nil, fmt.Errorf(resp.GetError())
+	}
+	return resp.GetKeys(), nil
 }
